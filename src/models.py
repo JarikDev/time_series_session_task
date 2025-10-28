@@ -20,10 +20,27 @@ from torch.utils.data import Dataset, DataLoader
 
 warnings.filterwarnings("ignore")
 
-# matplotlib.use("Agg")
-
 RANDOM_STATE = 42
 TARGET_COL = "Close"
+
+
+# Проверяет, существует ли указанный тикер на Yahoo Finance
+def is_valid_ticker(ticker_name: str) -> bool:
+    try:
+        ticker = yf.Ticker(ticker_name)
+        data = ticker.history(period="1d")
+        return not data.empty
+    except Exception:
+        return False
+
+
+# Получает текущую цену акции по тикеру
+def get_current_stock(ticker_name):
+    if not is_valid_ticker(ticker_name):
+        return f"Неизвестный тикер: {ticker_name}"
+    ticker = yf.Ticker(ticker_name)
+    price = ticker.history(period="1d")["Close"].iloc[-1]
+    return f"Текущая цена {ticker_name}: {price:.2f} USD"
 
 
 # Метрики
@@ -43,13 +60,14 @@ def r2(y_test: np.ndarray, y_pred: np.ndarray) -> float:
     return round(r2_score(y_test, y_pred), 4)
 
 
-# Интерфейс для моделей
+# Этот класс задаёт общий интерфейс для всех моделей временных рядов
 class TSModel:
 
     @abstractmethod
     def get_prediction_and_metrics(self):
         pass
 
+    # вычисляет метрики
     def evaluate(self, y_test, y_pred):
         metrics = {
             "mae": mae(y_test, y_pred),
@@ -59,6 +77,7 @@ class TSModel:
         }
         return metrics
 
+    # строит универсальный график прогноза
     def get_plot(self, ticker, data, forecast, target_col=TARGET_COL, forecast_days=30, model_name="model"):
         """Универсальный график прогноза для всех моделей"""
         plt.figure(figsize=(10, 5))
@@ -77,6 +96,7 @@ class TSModel:
         return buffer
 
 
+# Классическая ML-модель для временных рядов RandomForest
 class TS_RandomForest(TSModel):
     def __init__(self, ticker, input_df):
         self.ticker = ticker
@@ -101,6 +121,7 @@ class TS_RandomForest(TSModel):
         df.dropna(inplace=True)
         return df
 
+    # Обучение и прогноз
     def get_prediction_and_metrics(self):
         df = self.prepare_data()
         feat_cols = [c for c in df.columns if c not in ("target", TARGET_COL)]
@@ -130,18 +151,17 @@ class TS_RandomForest(TSModel):
         for _ in range(self.forecast_days):
             temp = {}
 
-            # 1) лаги уровней
+            # лаги уровней
             for lag in self.lag_list:
                 if len(values) >= lag:
                     temp[f"lag_{lag}"] = float(values[-lag])
 
-            # 2) лаги лог-доходностей (ОБЯЗАТЕЛЬНО для совпадения с train)
-            # r[t] = log(values[t]) - log(values[t-1])
-            r = np.diff(np.log(values))  # длина len(values)-1
+            # лаги лог-доходностей для совпадения с train
+            r = np.diff(np.log(values))
             for lag in self.lag_list:
                 temp[f"r_lag_{lag}"] = float(r[-lag]) if len(r) >= lag else 0.0
 
-            # 3) скользящие средние уровней
+            # скользящие средние уровней
             for sma in self.sma_list:
                 tail = np.array(values[-sma:]) if len(values) >= sma else np.array(values)
                 temp[f"sma_{sma}"] = float(np.mean(tail)) if len(tail) else float(values[-1])
@@ -165,6 +185,8 @@ class TS_RandomForest(TSModel):
         )
         return self.name, forecast_series, metrics, plot_buf
 
+
+# Автоматическая модель ARIMA для временных рядов
 class TS_AUTO_ARIMA(TSModel):
     def __init__(self, ticker, input_df):
         self.ticker = ticker
@@ -174,6 +196,7 @@ class TS_AUTO_ARIMA(TSModel):
 
     def get_prediction_and_metrics(self):
         series = self.input_df[TARGET_COL].asfreq("B").ffill().astype(float)
+        # Берём логарифм цен для стабилизации ряда
         y_log = np.log(series)
 
         train_size = len(y_log) - self.forecast_days
@@ -228,18 +251,9 @@ class TS_AUTO_ARIMA(TSModel):
         return self.name, f, metrics, plot_buf
 
 
-# SARIMAX не используем, уж больно долго считает
+# Модель SARIMAX не используем, уж больно долго считает
 class TS_SARIMAX(TSModel):
     def __init__(self, ticker, input_df, forecast_days=30, use_log=True, seasonal_period=21, use_exog=False):
-        """
-        Улучшенная версия SARIMAX-модели
-        ticker: тикер инструмента (например 'AAPL')
-        input_df: DataFrame с колонками ['Date', 'Close', ...]
-        forecast_days: длина прогноза в днях
-        use_log: логарифмировать ли ряд
-        seasonal_period: длина сезонного цикла (21 ~ месяц торговых дней)
-        use_exog: использовать ли экзогенные признаки (например, Volume)
-        """
         self.ticker = ticker
         self.input_df = input_df.copy()
         self.forecast_days = forecast_days
@@ -271,7 +285,7 @@ class TS_SARIMAX(TSModel):
         if X is not None:
             X_train, X_test = X.iloc[:train_size], X.iloc[train_size:]
 
-        # 1. Автоматический подбор параметров через auto_arima
+        # Автоматический подбор параметров через auto_arima
         auto_model = auto_arima(
             y_train,
             exogenous=X_train,
@@ -288,7 +302,7 @@ class TS_SARIMAX(TSModel):
         best_order = auto_model.order
         best_seasonal = auto_model.seasonal_order
 
-        # 2. Обучение финальной модели SARIMAX
+        # Обучение финальной модели SARIMAX
         best_fit = SARIMAX(
             y_train,
             exog=X_train,
@@ -300,7 +314,7 @@ class TS_SARIMAX(TSModel):
             simple_differencing=True
         ).fit(disp=False)
 
-        # 3. Прогноз
+        # Прогноз
         f_log = best_fit.forecast(steps=self.forecast_days, exog=X_test)
         if self.use_log:
             f = np.exp(f_log)
@@ -312,11 +326,11 @@ class TS_SARIMAX(TSModel):
         f.index = pd.bdate_range(start=y.index[-1] + pd.tseries.offsets.BDay(1),
                                  periods=self.forecast_days)
 
-        # 4. Метрики
+        # Метрики
         y_pred = f.values
         metrics = self.evaluate(y_true, y_pred)
 
-        # 5. График
+        # График
         plot_buf = self.get_plot(
             self.ticker,
             self.input_df,
@@ -326,79 +340,13 @@ class TS_SARIMAX(TSModel):
             model_name=self.name
         )
 
-        # 6. Отладочная информация
+        # Отладочная информация
         print(f"[SARIMAX] order={best_order}, seasonal_order={best_seasonal}, AIC={best_fit.aic:.2f}")
 
         return self.name, f, metrics, plot_buf
-# class TS_SARIMAX(TSModel):
-#     def __init__(self, ticker, input_df):
-#         self.ticker = ticker
-#         self.input_df = input_df.copy()
-#         self.name = "sarimax"
-#         self.forecast_days = 30
-#
-#     def prepare_data(self):
-#         return self.input_df["Close"]
-#
-#     def get_prediction_and_metrics(self):
-#         series = self.input_df["Close"].asfreq("B").ffill().astype(float)
-#         y_log = np.log(series)
-#
-#         train_size = len(y_log) - self.forecast_days
-#         y_train = y_log.iloc[:train_size]
-#         y_test = y_log.iloc[train_size:]
-#
-#         best_aic = np.inf
-#         best_fit = None
-#         best_order = None
-#         best_seasonal = None
-#
-#         for p in range(0, 3):
-#             for d in range(0, 2):
-#                 for q in range(0, 3):
-#                     for P in range(0, 2):
-#                         for D in range(0, 2):
-#                             for Q in range(0, 2):
-#                                 try:
-#                                     m = SARIMAX(
-#                                         y_train,
-#                                         order=(p, d, q),
-#                                         seasonal_order=(P, D, Q, 21),  # недельная сезонность (торговые дни)
-#                                         trend="c",
-#                                         enforce_stationarity=False,
-#                                         enforce_invertibility=False
-#                                     ).fit(disp=False)
-#                                     if m.aic < best_aic:
-#                                         best_aic, best_fit = m.aic, m
-#                                         best_order, best_seasonal = (p, d, q), (P, D, Q, 5)
-#                                 except Exception:
-#                                     pass
-#
-#         if best_fit is None:
-#             best_fit = SARIMAX(
-#                 y_train, order=(1, 1, 0), seasonal_order=(0, 1, 1, 5), trend="c",
-#                 enforce_stationarity=False, enforce_invertibility=False
-#             ).fit(disp=False)
-#
-#         # прогноз в лог-пространстве → обратно в цены
-#         f_log = best_fit.forecast(steps=self.forecast_days)
-#         f = np.exp(f_log)
-#         f.index = pd.bdate_range(start=series.index[-1] + pd.tseries.offsets.BDay(1),
-#                                  periods=self.forecast_days)
-#
-#         # метрики считаем в исходных ценах
-#         y_true = np.exp(y_test.values)
-#         y_pred = f.values
-#         metrics = self.evaluate(y_true, y_pred)
-#
-#         plot_buf = self.get_plot(self.ticker, self.input_df, f,
-#                                  target_col=TARGET_COL,
-#                                  forecast_days=self.forecast_days,
-#                                  model_name=self.name)
-#         return self.name, f, metrics, plot_buf
 
 
-# Dataset для LSTM
+# Подготовка данных для нейросетевой модели LSTM
 class LSTMDataset(Dataset):
     def __init__(self, data, seq_len=30):
         self.X, self.y = [], []
@@ -413,7 +361,7 @@ class LSTMDataset(Dataset):
     def __getitem__(self, idx): return self.X[idx], self.y[idx]
 
 
-# Архитектура модели
+# Архитектура нейросетевой модели LSTM
 class LSTMModel(nn.Module):
     def __init__(self, input_size=1, hidden_size=64, num_layers=1):
         super().__init__()
@@ -426,7 +374,7 @@ class LSTMModel(nn.Module):
         return out
 
 
-# TS_LSTM в общем шаблоне
+# Нейросетевая модель LSTM для временных рядов на PyTorch
 class TS_LSTM(TSModel):
     def __init__(self, ticker, input_df):
         self.ticker = ticker
@@ -482,7 +430,6 @@ class TS_LSTM(TSModel):
                 loss.backward()
                 optimizer.step()
                 total_loss += loss.item()
-            train_loss = total_loss / len(train_loader)
 
             # Валидация
             model.eval()
@@ -550,11 +497,13 @@ class TS_LSTM(TSModel):
 
         return self.name, forecast_series, metrics, plot_buf
 
+
 # Класс выполняет работу по обучению предсказанию и предоставлению отчёта
 class Reporter:
     def __init__(self, ticker_name):
         self.ticker_name = ticker_name
 
+    # Проверяет что тикер валиден
     def is_valid_ticker(self) -> bool:
         try:
             data = yf.Ticker(self.ticker_name).history(period="1d")
@@ -562,6 +511,7 @@ class Reporter:
         except Exception:
             return False
 
+    # Скачивает 2 года дневных данных с Yahoo Finance
     def download_2y_data(self):
         if not self.is_valid_ticker():
             raise Exception(f"Неизвестный тикер: {self.ticker_name}")
@@ -571,6 +521,7 @@ class Reporter:
         data = data.asfreq("B").ffill()
         return data
 
+    # Сравнивает текущую цену и прогноз через 30 дней
     def analyze_forecast(self, series, forecast):
         last_price = float(series.iloc[-1])
         forecast_end = float(forecast.iloc[-1])
@@ -580,8 +531,14 @@ class Reporter:
         print(f"Изменение: {change_pct:+.2f}%")
         return change_pct
 
+    # Определяет дни покупки/продажи по локальным экстремумам и изменениям
     def find_trade_points(self, forecast, window: int = 5):
-        """Определяет дни покупки/продажи по локальным экстремумам и изменениям"""
+        '''Эта функция автоматически определяет оптимальные даты для покупки и продажи акций, анализируя прогнозный временной ряд цен.
+        Она ищет локальные минимумы и максимумы с помощью функции argrelextrema из библиотеки scipy.signal,
+        где минимум интерпретируется как момент для покупки, а максимум — как момент для продажи.
+        Параметр window задаёт количество соседних точек, с которыми сравниваются значения, чтобы определить локальные экстремумы.
+        Если экстремумы отсутствуют (например, прогноз постоянно растёт или падает), функция делает упрощённый вывод о тренде:
+        при росте — рекомендация покупать, при падении — продавать. В результате возвращаются два списка дат — предполагаемые точки покупки и продажи.'''
         arr = forecast.values
         idx_max = argrelextrema(arr, np.greater, order=window)[0]
         idx_min = argrelextrema(arr, np.less, order=window)[0]
@@ -602,7 +559,13 @@ class Reporter:
         print(f"Продавать (максимумы): {', '.join(d.strftime('%Y-%m-%d') for d in max_dates)}")
         return list(min_dates), list(max_dates)
 
+    # Симулирует торговлю (покупка в минимумах, продажа в максимумах)
     def calculate_profit(self, forecast, buy_dates, sell_dates, start_money=300):
+        '''Эта функция моделирует процесс торговли на основе ранее найденных дат покупки и продажи, рассчитывая итоговую прибыль.
+        Она принимает прогноз цен и стартовый капитал (по умолчанию 300 USD) и последовательно имитирует торговые действия:
+        покупку акций в указанные даты минимумов и продажу в даты максимумов. При покупке весь капитал конвертируется в акции,
+        при продаже — обратно в деньги. После прохода по всем датам вычисляется итоговый баланс, абсолютная и процентная прибыль,
+        а также выводится подробный отчёт о совершённых сделках. Таким образом, функция оценивает потенциальную доходность прогнозируемой стратегии.'''
         balance, shares = start_money, 0
         for date in forecast.index:
             price = forecast.loc[date]
@@ -620,11 +583,8 @@ class Reporter:
         print(f"\nИтог: {profit:+.2f} USD ({profit_pct:+.2f}%), баланс {final_balance:.2f}")
         return profit, profit_pct, final_balance
 
+    # Сравнивает модели по метрикам с весами и выбирает лучшую
     def choose_best_model(self, results, weights=None, lower_is_better=None):
-        """
-        results: dict[model_name -> {"rmse": ..., "mape": ..., "mae": ..., "r2": ...}]
-        Возвращает: (best_model_name, scores_dict)
-        """
         # по умолчанию учитываем 4 метрики
         weights = weights or {"rmse": 0.40, "mape": 0.30, "mae": 0.20, "r2": 0.10}
         lower_is_better = lower_is_better or {"rmse": True, "mape": True, "mae": True, "r2": False}
@@ -664,6 +624,7 @@ class Reporter:
 
         return best_model_name, scores
 
+    # Главная функция — запускает всё, возвращает итоговый отчёт
     def report(self, start_money=300):
         data = self.download_2y_data()
 

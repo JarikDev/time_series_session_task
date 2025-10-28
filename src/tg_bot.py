@@ -1,12 +1,11 @@
 import asyncio
 import os
-
+from html import escape
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command
 from aiogram.types import BufferedInputFile
-from src.models import Reporter
+from src.models import Reporter, get_current_stock, is_valid_ticker
 import time
-import utils
 from logger import log, log_prediction
 
 # читаем токен из переменной окружения
@@ -35,12 +34,10 @@ async def cmd_stock(message: types.Message):
         return
 
     ticker_name = parts[1].upper()
-    stock_price_msg = utils.get_current_stock(ticker_name)
+    stock_price_msg = get_current_stock(ticker_name)
 
     await message.answer(stock_price_msg)
 
-
-from html import escape
 
 # Команда /predict <тикер> <деньги>
 async def cmd_predict(message: types.Message):
@@ -53,6 +50,11 @@ async def cmd_predict(message: types.Message):
             return
 
         ticker_name = parts[1].upper()
+
+        if not is_valid_ticker(ticker_name):
+            await message.answer(f"Неизвестный тикер: {ticker_name}")
+            return
+
         money = float(parts[2])
 
         reporter = Reporter(ticker_name)
@@ -70,7 +72,7 @@ async def cmd_predict(message: types.Message):
             change_pct=res["change_pct"]
         )
 
-        # форматирование метрик (сохраняем моноширинность через <pre>)
+        # форматирование метрик
         am = res["all_metrics"]
         metrics_lines = []
         for name, m in am.items():
@@ -86,7 +88,7 @@ async def cmd_predict(message: types.Message):
         rec = res["recommendations"]
         end = time.time()
 
-        # HTML-версия с ЖИРНЫМИ ЗАГОЛОВКАМИ КАПСОМ
+        # HTML-версия для красоты
         summary = (
             f"<b>ПРОГНОЗ ДЛЯ {escape(res['ticker'])}</b>\n\n"
             f"<b>МЕТРИКИ МОДЕЛЕЙ:</b>\n"
@@ -104,10 +106,10 @@ async def cmd_predict(message: types.Message):
             f"<b>ВРЕМЯ ВЫПОЛНЕНИЯ:</b> {end - start:.2f} секунд"
         )
 
-        # отправляем как HTML
+        # отправляем ответ
         await message.answer(summary, parse_mode="HTML")
 
-        # график (подпись тоже HTML)
+        # и график
         if res.get("plot_buffer"):
             photo = BufferedInputFile(
                 res["plot_buffer"].getvalue(), filename=f"{ticker_name}_forecast.png"
@@ -118,11 +120,6 @@ async def cmd_predict(message: types.Message):
                 parse_mode="HTML"
             )
 
-        log.info(
-            f"user={message.from_user.id} | ticker={ticker_name} | money={money:.2f} | "
-            f"model={res['model']} | profit={rec['profit_usd']:.2f} | Δ={res['change_pct']:+.2f}%"
-        )
-
     except Exception as e:
         log.exception(f"Ошибка при /predict: {e}")
         await message.answer("Произошла ошибка при выполнении прогноза")
@@ -130,13 +127,13 @@ async def cmd_predict(message: types.Message):
 
 async def cmd_hello(message: types.Message):
     log.info(f"Пользователь {message.from_user.id} вызвал /hello")
-    await message.answer("Iaroslav Gtn`s mifi ml time series session task bot says - Hello !!!")
+    await message.answer("Бот, написанный Ярославом для сессионного задания МИФИ по временным рядам передаёт привет!!!")
 
 
 # Обработка неизвестных команд
 async def cmd_unknown_command(message: types.Message):
     log.info(f"Неизвестная команда: {message.text}")
-    await message.answer(f"Я не знаю такую команду: {message.text}")
+    await message.answer(f"Неизвестная команда: {message.text}")
 
 
 async def main():
@@ -152,7 +149,7 @@ async def main():
     dp.message.register(cmd_predict, Command("predict"))
     dp.message.register(cmd_unknown_command)
 
-    print("Бот запущен (polling). Полезных прогнозов!")
+    print("Бот запущен.")
     await dp.start_polling(bot)
 
 

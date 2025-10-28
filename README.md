@@ -1,11 +1,56 @@
-# time_series_session_task
+# 📈 Telegram-бот для предсказания курса акций
 
-```
-Done! Congratulations on your new bot. You will find it at t.me/mifi_ml_sess_time_ser_gtn_bot. You can now add a description, about section and profile picture for your bot, see /help for a list of commands. By the way, when you've finished creating your cool bot, ping our Bot Support if you want a better username for it. Just make sure the bot is fully operational before you do this.
+- t.me/mifi_ml_sess_time_ser_gtn_bot
+- Запуск> python tg_bot.py
 
-Use this token to access the HTTP API:
-8331285881:AAGXA-gMJ9d7vM0s-20IfGv55WgZdBEV9wA
-Keep your token secure and store it safely, it can be used by anyone to control your bot.
+Этот проект реализует **Telegram-бота**, который позволяет получать актуальную цену акций и прогноз их стоимости на 30 дней вперёд.  
+Бот использует несколько моделей машинного обучения для временных рядов (Random Forest, Auto-ARIMA, LSTM) и автоматически выбирает наилучшую по качеству прогноза.
 
-For a description of the Bot API, see this page: https://core.telegram.org/bots/api
-```
+---
+
+## 🚀 Возможности
+
+- Получение текущей цены акций с Yahoo Finance  
+- Прогноз цены акций на 30 дней вперёд  
+- Автоматический выбор лучшей модели по метрикам (RMSE, MAPE, MAE, R²)  
+- Визуализация прогноза в виде графика  
+- Инвестиционные рекомендации (дни покупки и продажи)  
+- Логирование всех предсказаний и метрик в лог-файлы
+
+---
+
+## 🧠 Используемые модели
+
+| Модель | Описание |
+|--------|-----------|
+| **RandomForestRegressor** | Модель на основе лагов и скользящих средних |
+| **Auto-ARIMA** | Автоматический подбор параметров ARIMA |
+| **LSTM (PyTorch)** | Нейронная сеть для временных рядов |
+
+Все модели обучаются на данных за **последние 2 года** и делают прогноз на **30 торговых дней**.
+
+---
+## Логи пишутся в два файла
+- src/logs/logs.txt - логи предсказаний, требуемые по заданию.
+- src/logs/logs_other.txt - остальные логи.
+
+---
+
+## 💬 Команды бота
+
+| Команда | Описание | Пример |
+|----------|-----------|--------|
+| `/start` | Приветствие и описание команд | `/start` |
+| `/hello` | Проверка работы бота | `/hello` |
+| `/stock <тикер>` | Текущая цена акции | `/stock AAPL` |
+| `/predict <тикер> <сумма>` | Прогноз и инвестиционные рекомендации | `/predict AAPL 500` |
+
+---
+## 🖼️ Примеры ответов
+![img_4.png](img_4.png)
+
+## 🖼️ Пример ответа `/predict MSFT 500` и другие
+![ex1.png](ex1.png)
+![img.png](img.png)
+![img_1.png](img_1.png)
+

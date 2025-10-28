@@ -1,3 +1,0 @@
-{"timestamp": "2025-10-28 23:11:17", "user": 358957700, "ticker": "NFLX", "money": 500.0, "model": "lstm", "profit_usd": 5.2759, "profit_pct": 1.0552, "change_pct": 6.68, "mae": 28.6471, "mape": 2.3687, "rmse": 36.9076, "r2": 0.3214}
-{"timestamp": "2025-10-28 23:14:47", "user": 358957700, "ticker": "NFLX", "money": 500.0, "model": "random_forest", "profit_usd": 0.3564, "profit_pct": 0.0713, "change_pct": -47.107, "mae": 32.6843, "mape": 2.7117, "rmse": 43.023, "r2": 0.1555}
-{"timestamp": "2025-10-28 23:16:07", "user": 358957700, "ticker": "MSFT", "money": 500.0, "model": "auto_arima", "profit_usd": 10.3899, "profit_pct": 2.078, "change_pct": -4.2466, "mae": 4.9259, "mape": 0.9409, "rmse": 6.9485, "r2": 0.1319}

@@ -4,20 +4,35 @@ import logging
 import numpy as np
 from datetime import datetime
 
-# Настройка логирования
+# Настройка директорий
 LOG_DIR = "logs"
 os.makedirs(LOG_DIR, exist_ok=True)
 
-log_filename = os.path.join(LOG_DIR, f"bot_{datetime.now():%Y%m%d}.log")
+# Пути к файлам
+LOG_PRED_FILE = os.path.join(LOG_DIR, "logs.txt")
+LOG_OTHER_FILE = os.path.join(LOG_DIR, "logs_other.txt")
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler(log_filename, encoding="utf-8"),
-        logging.StreamHandler()
-    ]
-)
+
+# Логгер для предсказаний (только JSON)
+predictions_logger = logging.getLogger("predictions_logger")
+predictions_logger.setLevel(logging.INFO)
+predictions_logger.propagate = False
+
+pred_handler = logging.FileHandler(LOG_PRED_FILE, encoding="utf-8")
+pred_handler.setFormatter(logging.Formatter("%(message)s"))
+predictions_logger.addHandler(pred_handler)
+
+
+# Логгер для всего остального
+log = logging.getLogger("other_logger")
+log.setLevel(logging.INFO)
+log.propagate = False
+
+other_handler = logging.FileHandler(LOG_OTHER_FILE, encoding="utf-8")
+other_handler.setFormatter(logging.Formatter(
+    "%(asctime)s | %(levelname)s | %(message)s", "%Y-%m-%d %H:%M:%S"
+))
+log.addHandler(other_handler)
 
 
 def to_float(val, ndigits=4):
@@ -30,8 +45,6 @@ def to_float(val, ndigits=4):
     except Exception:
         return val
 
-log = logging.getLogger("bot_logger")
-
 
 def log_prediction(
     user_id: int,
@@ -41,14 +54,10 @@ def log_prediction(
     metrics: dict,
     profit_usd: float,
     profit_pct: float = None,
-    change_pct: float = None,
-    log_path: str = os.path.join(LOG_DIR, "predictions.jsonl")
+    change_pct: float = None
 ):
-    """Пишет лог прогноза в JSONL, включая все метрики из metrics."""
+    """Пишет JSON-запись с предсказанием в logs.txt"""
     try:
-        os.makedirs(os.path.dirname(log_path), exist_ok=True)
-
-        # базовые поля
         record = {
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "user": int(user_id),
@@ -60,24 +69,10 @@ def log_prediction(
             "change_pct": to_float(change_pct, 4),
         }
 
-        # добавляем все метрики, что есть
         if metrics:
             for k, v in metrics.items():
                 record[k.lower()] = to_float(v, 4)
 
-        # запись JSONL
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-        # формируем человекочитаемый лог
-        metric_str = ", ".join(
-            f"{k.upper()}={to_float(v, 4)}" for k, v in (metrics or {}).items()
-        )
-        log.info(
-            f"LOGGED JSON user={record['user']}, ticker={record['ticker']}, "
-            f"model={record['model']}, {metric_str}, profit={record['profit_usd']}"
-        )
-
+        predictions_logger.info(json.dumps(record, ensure_ascii=False))
     except Exception as e:
-        log.error(f"Ошибка при записи JSON-лога прогноза: {e}")
-
+        log.error(f"Ошибка при записи предсказания: {e}", exc_info=True)

@@ -1,0 +1,24 @@
+2025-10-29 02:07:26 | INFO | Пользователь 358957700 вызвал /start
+2025-10-29 02:07:29 | INFO | Пользователь 358957700 вызвал /hello
+2025-10-29 02:07:33 | INFO | Неизвестная команда: /ping
+2025-10-29 02:07:38 | INFO | Пользователь 358957700 вызвал /stock
+2025-10-29 02:07:44 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:08:22 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:11:03 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:12:25 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:12:58 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:13:32 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:14:36 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:14:37 | ERROR | Ошибка при /predict: Неизвестный тикер: MSFTS
+Traceback (most recent call last):
+  File "D:\my_space\mifi_ml\3_semestr\time_series\time_series_session_task\src\tg_bot.py", line 56, in cmd_predict
+    res = reporter.report(start_money=money)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\my_space\mifi_ml\3_semestr\time_series\time_series_session_task\src\models.py", line 629, in report
+    data = self.download_2y_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\my_space\mifi_ml\3_semestr\time_series\time_series_session_task\src\models.py", line 517, in download_2y_data
+    raise Exception(f"Неизвестный тикер: {self.ticker_name}")
+Exception: Неизвестный тикер: MSFTS
+2025-10-29 02:16:55 | INFO | Пользователь 358957700 вызвал /predict
+2025-10-29 02:17:05 | INFO | Пользователь 358957700 вызвал /predict
