@@ -680,13 +680,13 @@ class Reporter:
                 "profit_pct": profit_pct,
                 "final_balance": final_balance,
             },
-            # Метрики лучшей модели (верхний регистр — как ожидает логгер)
+            # Метрики лучшей модели
             "RMSE": float(results[best_model_name]["rmse"]),
             "MAPE": float(results[best_model_name]["mape"]),
             # Метрики всех моделей
             "all_metrics": results,
             "metrics": results[best_model_name],
-            # опционально: информация о выборе модели
+            # доп информация о выборе модели
             "model_selection": {
                 "strategy": "weighted_minmax",
                 "weights": {"rmse": 0.40, "mape": 0.30, "mae": 0.20, "r2": 0.10},
