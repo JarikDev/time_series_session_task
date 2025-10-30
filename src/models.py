@@ -104,7 +104,7 @@ class TS_RandomForest(TSModel):
         self.name = "random_forest"
         self.n_lags = 30
         self.forecast_days = 30
-        self.lag_list = [1, 2, 3, 5, 10, 20, 30]  # можно: list(range(1, 31))
+        self.lag_list = [1, 2, 3, 5, 10, 20, 30]
         self.sma_list = [5, 10, 20, 50]
 
     def prepare_data(self):
@@ -133,9 +133,10 @@ class TS_RandomForest(TSModel):
         )
 
         model = RandomForestRegressor(
-            n_estimators=400,  # можно чуть больше деревьев
-            max_depth=None,  # снимаем лимит
-            min_samples_leaf=3,  # лёгкая регуляризация
+            # можно чуть больше деревьев
+            n_estimators=400,
+            max_depth=None,
+            min_samples_leaf=3,
             random_state=RANDOM_STATE,
             n_jobs=-1
         )
